@@ -1,0 +1,232 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#1d4e89">
+  <title>인증 완료 | YBS 방송부</title>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #f3f6fa;
+      font-family: Arial, "Noto Sans KR", sans-serif;
+      color: #202b3c;
+    }
+
+    .auth-card {
+      width: 100%;
+      max-width: 460px;
+      padding: 42px 30px;
+      background: #fff;
+      border-radius: 18px;
+      box-shadow: 0 8px 30px rgba(0, 0, 0, 0.07);
+      text-align: center;
+    }
+
+    .logo {
+      color: #1d4e89;
+      font-size: 25px;
+      font-weight: 800;
+      margin-bottom: 28px;
+    }
+
+    .status-icon {
+      width: 68px;
+      height: 68px;
+      margin: 0 auto 22px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: #e8f1fc;
+      color: #1d4e89;
+      font-size: 32px;
+      font-weight: bold;
+    }
+
+    h1 {
+      margin: 0 0 14px;
+      font-size: 24px;
+    }
+
+    #message {
+      color: #596579;
+      font-size: 15px;
+      line-height: 1.8;
+      white-space: pre-line;
+    }
+
+    .notice {
+      margin-top: 24px;
+      padding: 16px;
+      border-radius: 10px;
+      background: #f1f5fa;
+      color: #40516a;
+      font-size: 14px;
+      line-height: 1.7;
+      text-align: left;
+    }
+
+    .home-button {
+      display: block;
+      width: 100%;
+      margin-top: 28px;
+      padding: 14px;
+      border: 0;
+      border-radius: 9px;
+      background: #1d4e89;
+      color: white;
+      font-size: 15px;
+      font-weight: 700;
+      text-decoration: none;
+      cursor: pointer;
+    }
+
+    .home-button:hover {
+      background: #163d6d;
+    }
+  </style>
+</head>
+
+<body>
+  <main class="auth-card">
+    <div class="logo">YBS</div>
+
+    <div class="status-icon" id="statusIcon">...</div>
+
+    <h1 id="title">인증 상태 확인 중</h1>
+
+    <p id="message">
+      이메일 인증 상태를 확인하고 있습니다.
+      잠시만 기다려 주세요.
+    </p>
+
+    <div class="notice" id="notice">
+      페이지를 닫지 말고 잠시 기다려 주세요.
+    </div>
+
+    <a class="home-button" href="./index.html">홈페이지로 이동</a>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="./js/supabase.js"></script>
+
+  <script>
+    const title = document.getElementById("title");
+    const message = document.getElementById("message");
+    const notice = document.getElementById("notice");
+    const statusIcon = document.getElementById("statusIcon");
+
+    function showStatus(icon, heading, description, detail) {
+      statusIcon.textContent = icon;
+      title.textContent = heading;
+      message.textContent = description;
+      notice.textContent = detail;
+    }
+
+    async function checkAuthStatus() {
+      const supabase = window.ybsSupabase;
+
+      if (!supabase) {
+        showStatus(
+          "!",
+          "서비스 연결 오류",
+          "인증 정보를 불러오지 못했습니다.",
+          "잠시 후 다시 접속해 주세요."
+        );
+        return;
+      }
+
+      const { data: sessionData, error: sessionError } =
+        await supabase.auth.getSession();
+
+      if (sessionError) {
+        showStatus(
+          "!",
+          "인증 확인 실패",
+          "인증 정보를 확인하는 중 문제가 발생했습니다.",
+          "홈페이지로 돌아가 이메일 인증을 다시 진행해 주세요."
+        );
+        return;
+      }
+
+      const session = sessionData.session;
+
+      if (!session || !session.user.email_confirmed_at) {
+        showStatus(
+          "!",
+          "인증 정보를 확인할 수 없습니다",
+          "이메일 인증이 완료되지 않았거나 인증 링크가 만료되었을 수 있습니다.",
+          "홈페이지에서 인증 메일을 다시 요청해 주세요."
+        );
+        return;
+      }
+
+      const { data: profile, error: profileError } = await supabase
+        .from("profiles")
+        .select("name, approval_status, role")
+        .eq("id", session.user.id)
+        .maybeSingle();
+
+      if (profileError || !profile) {
+        showStatus(
+          "...",
+          "이메일 인증 완료",
+          "이메일 인증이 정상적으로 완료되었습니다.",
+          "회원 정보를 확인하지 못했습니다. 잠시 후 다시 확인하거나 관리자에게 문의해 주세요."
+        );
+        return;
+      }
+
+      if (profile.role === "admin" || profile.approval_status === "approved") {
+        showStatus(
+          "✓",
+          "인증 및 승인 완료",
+          "이메일 인증과 관리자 승인이 모두 완료되었습니다.",
+          "이제 YBS 홈페이지에 로그인하실 수 있습니다."
+        );
+        return;
+      }
+
+      if (profile.approval_status === "rejected") {
+        showStatus(
+          "!",
+          "관리자 승인 반려",
+          "이메일 인증은 완료되었지만 회원가입 승인이 반려되었습니다.",
+          "자세한 사항은 YBS 방송부 관리자에게 문의해 주세요."
+        );
+        return;
+      }
+
+      showStatus(
+        "✓",
+        "이메일 인증 완료",
+        "이메일 인증이 정상적으로 완료되었습니다.",
+        "현재 관리자 승인 대기 중입니다. 관리자 확인 및 승인까지 시간이 걸릴 수 있으며, 승인이 완료된 후 로그인하실 수 있습니다."
+      );
+    }
+
+    checkAuthStatus().catch((error) => {
+      console.error("인증 상태 확인 오류:", error);
+
+      showStatus(
+        "!",
+        "확인 중 오류 발생",
+        "인증 상태를 확인하지 못했습니다.",
+        "홈페이지로 돌아가 다시 시도해 주세요."
+      );
+    });
+  </script>
+</body>
+</html>
