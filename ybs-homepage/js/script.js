@@ -62,8 +62,6 @@ document.addEventListener("DOMContentLoaded", () => {
   /* 모바일 로그인 버튼 표시 제어 */
 
   function updateMobileLoginButton() {
-  loginButton.removeAttribute("style");
-}{
     const isMobile = window.matchMedia("(max-width: 900px)").matches;
     const isMenuOpen = navigation.classList.contains("active");
 
@@ -121,8 +119,12 @@ document.addEventListener("DOMContentLoaded", () => {
     element.className = "settings-message";
   }
 
+  /* 비밀번호 일치 확인 */
+
   function updateSignupPasswordMatch() {
-    if (!signupPassword || !signupPasswordConfirm || !signupPasswordMessage) return true;
+    if (!signupPassword || !signupPasswordConfirm || !signupPasswordMessage) {
+      return true;
+    }
 
     const password = signupPassword.value;
     const confirmation = signupPasswordConfirm.value;
@@ -148,6 +150,8 @@ document.addEventListener("DOMContentLoaded", () => {
     signupPasswordConfirm.addEventListener("input", updateSignupPasswordMatch);
   }
 
+  /* 인증 이메일 재전송 */
+
   if (resendVerificationButton) {
     resendVerificationButton.addEventListener("click", async () => {
       const email = document.getElementById("signupEmail")?.value.trim();
@@ -162,14 +166,23 @@ document.addEventListener("DOMContentLoaded", () => {
       try {
         const { error } = await ybsClient.auth.resend({
           type: "signup",
-          email
+          email,
+          options: {
+            emailRedirectTo: `${window.location.origin}/auth-complete.html`
+          }
         });
 
         if (error) throw error;
-        showMessage("인증 이메일을 다시 보냈습니다. 받은편지함과 스팸메일함을 확인해 주세요.", "success");
+
+        showMessage(
+          "인증 이메일을 다시 보냈습니다. 받은편지함과 스팸메일함을 확인해 주세요.",
+          "success"
+        );
+
       } catch (error) {
         console.error("인증 이메일 재전송 오류:", error);
         showMessage(error.message || "인증 이메일 재전송에 실패했습니다.", "error");
+
       } finally {
         resendVerificationButton.disabled = false;
       }
@@ -190,7 +203,10 @@ document.addEventListener("DOMContentLoaded", () => {
     const isLogin = mode === "login";
 
     clearMessage();
-    if (resendVerificationButton && isLogin) resendVerificationButton.hidden = true;
+
+    if (resendVerificationButton && isLogin) {
+      resendVerificationButton.hidden = true;
+    }
 
     loginTab.classList.toggle("active", isLogin);
     signupTab.classList.toggle("active", !isLogin);
@@ -359,27 +375,35 @@ document.addEventListener("DOMContentLoaded", () => {
       const studentNumber = Number(document.getElementById("signupNumber").value);
 
       if (
-        !name || !email || password.length < 8 ||
+        !name ||
+        !email ||
+        password.length < 8 ||
         password !== passwordConfirmation ||
         !privacyConsentGiven ||
         ![1, 2, 3].includes(grade) ||
-        !Number.isInteger(classNumber) || classNumber < 1 ||
-        !Number.isInteger(studentNumber) || studentNumber < 1
+        !Number.isInteger(classNumber) ||
+        classNumber < 1 ||
+        !Number.isInteger(studentNumber) ||
+        studentNumber < 1
       ) {
         if (password !== passwordConfirmation) {
           throw new Error("비밀번호와 비밀번호 확인이 일치하지 않습니다.");
         }
+
         if (!privacyConsentGiven) {
           throw new Error("개인정보 수집 및 이용에 동의해야 회원가입할 수 있습니다.");
         }
+
         throw new Error("입력 정보를 다시 확인해 주세요.");
       }
 
       const consentTimestamp = new Date().toISOString();
+
       const { data, error } = await ybsClient.auth.signUp({
         email,
         password,
         options: {
+          emailRedirectTo: `${window.location.origin}/auth-complete.html`,
           data: {
             name,
             grade: String(grade),
@@ -394,10 +418,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
       if (error) throw error;
 
-      if (data.session) {
-        await ybsClient.auth.signOut();
-      }
-
       signupPassword.value = "";
       signupPasswordConfirm.value = "";
       updateSignupPasswordMatch();
@@ -406,16 +426,26 @@ document.addEventListener("DOMContentLoaded", () => {
         resendVerificationButton.hidden = false;
       }
 
+      if (data.session) {
+        await ybsClient.auth.signOut();
+
+        window.location.href = "./auth-complete.html";
+        return;
+      }
+
       showMessage(
-        data.session
-          ? "가입이 완료되었습니다. 계정 상태와 이메일 인증 여부를 확인해 주세요."
-          : "인증 이메일을 보냈습니다. 이메일의 인증 링크를 눌러 가입을 완료해 주세요. 인증 메일이 보이지 않으면 스팸메일함을 확인하거나 아래 버튼으로 다시 받을 수 있습니다.",
+        "회원가입 신청이 접수되었습니다.\n\n" +
+        "1. 입력한 이메일로 발송된 인증 링크를 눌러 주세요.\n" +
+        "2. 이메일 인증이 완료되면 인증 완료 화면으로 이동합니다.\n" +
+        "3. 이후 관리자 승인이 필요합니다.\n\n" +
+        "관리자 확인 및 승인까지 시간이 걸릴 수 있습니다. " +
+        "승인이 완료된 후 로그인하여 서비스를 이용해 주세요.",
         "success"
       );
 
     } catch (error) {
       console.error("회원가입 오류:", error);
-      showMessage(error.message, "error");
+      showMessage(error.message || "회원가입에 실패했습니다.", "error");
 
     } finally {
       button.disabled = false;
@@ -466,7 +496,7 @@ document.addEventListener("DOMContentLoaded", () => {
         throw new Error(
           profile.approval_status === "rejected"
             ? "가입이 승인되지 않았습니다."
-            : "현재 관리자 승인 대기 중입니다."
+            : "이메일 인증이 완료되었습니다. 현재 관리자 승인 대기 중입니다. 승인이 완료될 때까지 기다려 주세요."
         );
       }
 
@@ -534,11 +564,7 @@ document.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
 
       if (!ybsClient || !currentUser) {
-        showSettingsMessage(
-          passwordMessage,
-          "로그인이 필요합니다.",
-          "error"
-        );
+        showSettingsMessage(passwordMessage, "로그인이 필요합니다.", "error");
         return;
       }
 
@@ -562,9 +588,10 @@ document.addEventListener("DOMContentLoaded", () => {
           throw new Error("현재 비밀번호와 다른 비밀번호를 입력해 주세요.");
         }
 
+        await verifyCurrentPassword(oldPassword);
+
         const { error } = await ybsClient.auth.updateUser({
-          password: newPasswordValue,
-          current_password: oldPassword
+          password: newPasswordValue
         });
 
         if (error) throw error;
@@ -599,11 +626,7 @@ document.addEventListener("DOMContentLoaded", () => {
       event.preventDefault();
 
       if (!ybsClient || !currentUser) {
-        showSettingsMessage(
-          deleteAccountMessage,
-          "로그인이 필요합니다.",
-          "error"
-        );
+        showSettingsMessage(deleteAccountMessage, "로그인이 필요합니다.", "error");
         return;
       }
 
@@ -638,13 +661,8 @@ document.addEventListener("DOMContentLoaded", () => {
           }
         );
 
-        if (error) {
-          throw error;
-        }
-
-        if (data && data.error) {
-          throw new Error(data.error);
-        }
+        if (error) throw error;
+        if (data && data.error) throw new Error(data.error);
 
         const { error: signOutError } = await ybsClient.auth.signOut({
           scope: "local"
@@ -700,8 +718,13 @@ document.addEventListener("DOMContentLoaded", () => {
         showLoggedOut();
 
         const params = new URLSearchParams(window.location.search);
-        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-        const verificationError = params.get("error_description") || hashParams.get("error_description");
+        const hashParams = new URLSearchParams(
+          window.location.hash.replace(/^#/, "")
+        );
+
+        const verificationError =
+          params.get("error_description") ||
+          hashParams.get("error_description");
 
         if (verificationError) {
           showMessage(
@@ -709,13 +732,19 @@ document.addEventListener("DOMContentLoaded", () => {
             "error"
           );
         }
+
         return;
       }
 
       if (!data.session.user.email_confirmed_at) {
         await ybsClient.auth.signOut();
         showLoggedOut();
-        showMessage("이메일 인증이 아직 확인되지 않았습니다. 받은 이메일의 인증 링크를 눌러 주세요.", "error");
+
+        showMessage(
+          "이메일 인증이 아직 확인되지 않았습니다. 받은 이메일의 인증 링크를 눌러 주세요.",
+          "error"
+        );
+
         return;
       }
 
@@ -725,17 +754,30 @@ document.addEventListener("DOMContentLoaded", () => {
         .eq("id", data.session.user.id)
         .single();
 
+      if (profileError || !profile) {
+        await ybsClient.auth.signOut();
+        showLoggedOut();
+
+        showMessage(
+          "이메일 인증은 확인되었지만 회원 정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+          "error"
+        );
+
+        return;
+      }
+
       if (
-        profileError ||
-        !profile ||
-        (
-          profile.approval_status !== "approved" &&
-          profile.role !== "admin"
-        )
+        profile.approval_status !== "approved" &&
+        profile.role !== "admin"
       ) {
         await ybsClient.auth.signOut();
         showLoggedOut();
-        showMessage("이메일 인증이 확인되었습니다. 현재 관리자 승인 대기 중이거나 회원 정보를 확인할 수 없습니다.", "success");
+
+        showMessage(
+          "이메일 인증이 완료되었습니다. 현재 관리자 승인 대기 중입니다. 관리자 승인까지 시간이 걸릴 수 있습니다.",
+          "success"
+        );
+
         return;
       }
 
