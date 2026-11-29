@@ -62,6 +62,8 @@ document.addEventListener("DOMContentLoaded", () => {
   /* 모바일 로그인 버튼 표시 제어 */
 
   function updateMobileLoginButton() {
+  loginButton.removeAttribute("style");
+}{
     const isMobile = window.matchMedia("(max-width: 900px)").matches;
     const isMenuOpen = navigation.classList.contains("active");
 
